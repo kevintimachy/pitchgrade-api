@@ -3,9 +3,10 @@ const mongoose = require("mongoose");
 const teamSchema = new mongoose.Schema({
     academyId: { type: mongoose.Schema.Types.ObjectId, ref: "Academy", required: true },
     name: { type: String, required: true, trim: true },
-    ageGroup: { type: String, trim: true },
-    league: { type: String, trim: true },
-    season: { type: String, trim: true },
+    ageGroup: { type: String, required: true, trim: true },
+    competitionCategory: { type: String, required: true, enum: ["male", "female"] },
+    league: { type: String, required: true, trim: true },
+    season: { type: String, required: true, trim: true },
     isActive: { type: Boolean, default: true },
     createdByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     archivedAt: { type: Date, default: null }

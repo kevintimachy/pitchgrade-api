@@ -23,6 +23,7 @@ app.get("/", (req, res) => {
 // Routes
 app.use("/api/auth", require("./routes/auth.routes"));
 app.use("/api/upload", require("./routes/upload.routes"));
+app.use("/api/teams", require("./routes/team.routes"));
 
 // Error handler (must be last in Express v5)
 app.use(errorHandler);
