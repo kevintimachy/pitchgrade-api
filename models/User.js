@@ -8,7 +8,7 @@ const userSchema = new mongoose.Schema({
     lastName: { type: String, trim: true },
     role: { type: String, enum: ["admin", "coach", "staff", "player"], required: true },
     status: { type: String, enum: ["active", "invited", "disabled"], default: "active" },
-    playerId: { type: mongoose.Schema.Types.ObjectId, ref: "Player", default: null },
+    playerId: { type: mongoose.Schema.Types.ObjectId, ref: "Player" },
     canUploadCsv: { type: Boolean, default: false },
     invitedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     invitedAt: Date,
