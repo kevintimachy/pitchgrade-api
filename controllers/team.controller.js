@@ -73,7 +73,7 @@ exports.createTeam = async (req, res, next) => {
             team
         });
     } catch (err) {
-        if (err?.code === 11000) {
+        if (err && err.code === 11000) {
             return res.status(409).json({
                 message: "A team with this name already exists in this academy"
             });
@@ -148,7 +148,7 @@ exports.updateTeam = async (req, res, next) => {
 
         return res.json({ message: "Team updated", team });
     } catch (err) {
-        if (err?.code === 11000) {
+        if (err && err.code === 11000) {
             return res.status(409).json({
                 message: "A team with this name already exists in this academy"
             });

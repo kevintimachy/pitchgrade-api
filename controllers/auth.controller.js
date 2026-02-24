@@ -52,8 +52,7 @@ exports.register = async (req, res) => {
         firstName,
         lastName,
         role: "admin",
-        status: "active",
-        canUploadCsv: true
+        status: "active"
     });
 
     academy.ownerUserId = admin._id;
@@ -76,8 +75,9 @@ exports.register = async (req, res) => {
 exports.login = async (req, res) => {
     const { email, password } = req.body;
 
-    const user = await User.findOne({ email: email?.toLowerCase() });
-    if (!user?.passwordHash) return res.status(401).json({ message: "Invalid credentials" });
+    const normalizedEmail = typeof email === "string" ? email.toLowerCase() : "";
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user || !user.passwordHash) return res.status(401).json({ message: "Invalid credentials" });
 
     if (user.status !== "active") {
         return res.status(403).json({ message: "User is not active" });

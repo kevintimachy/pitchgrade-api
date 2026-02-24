@@ -99,11 +99,3 @@ exports.getPerformance = function _callee(req, res, next) {
     }
   }, null, null, [[0, 21]]);
 };
-
-var bcrypt = require("bcryptjs");
-
-var jwt = require("jsonwebtoken");
-
-var Academy = require("../models/Academy");
-
-var User = require("../models/User");

@@ -72,15 +72,21 @@ exports.redeemInvite = async (req, res, next) => {
             return res.status(400).json({ message: "code, email, and password are required" });
         }
 
+        const normalizedCode = String(code).trim().toUpperCase();
+        const normalizedEmail = email.toLowerCase();
+
         const invite = await InviteCode.findOne({
-            code: String(code).trim().toUpperCase(),
-            invitedEmail: email.toLowerCase(),
+            code: normalizedCode,
             isActive: true,
             expiresAt: { $gt: new Date() }
         });
 
         if (!invite) {
             return res.status(400).json({ message: "Invalid or expired invite code" });
+        }
+
+        if ((invite.invitedEmail || "").toLowerCase() !== normalizedEmail) {
+            return res.status(400).json({ message: "Invite code is for a different email" });
         }
 
         const existingUser = await User.findOne({ email: email.toLowerCase() }).lean();

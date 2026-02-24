@@ -7,7 +7,7 @@ const upload = multer({ dest: "uploads/" });
 
 router.post("/csv", auth, upload.single("file"), async (req, res) => {
     // TODO: parse CSV → create match, players, performance
-    res.json({ message: "CSV received", file: req.file?.filename });
+    res.json({ message: "CSV received", file: req.file && req.file.filename ? req.file.filename : null });
 });
 
 module.exports = router;

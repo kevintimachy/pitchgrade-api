@@ -39,7 +39,3 @@ exports.getPerformance = async (req, res, next) => {
         return next(err);
     }
 };
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const Academy = require("../models/Academy");
-const User = require("../models/User");

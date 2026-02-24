@@ -9,7 +9,6 @@ const userSchema = new mongoose.Schema({
     role: { type: String, enum: ["admin", "coach", "staff", "player"], required: true },
     status: { type: String, enum: ["active", "invited", "disabled"], default: "active" },
     playerId: { type: mongoose.Schema.Types.ObjectId, ref: "Player" },
-    canUploadCsv: { type: Boolean, default: false },
     invitedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     invitedAt: Date,
     inviteAcceptedAt: Date,
@@ -19,7 +18,6 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ academyId: 1, role: 1 });
 userSchema.index({ academyId: 1, status: 1 });
-userSchema.index({ academyId: 1, canUploadCsv: 1, role: 1 });
 userSchema.index({ playerId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("User", userSchema);
