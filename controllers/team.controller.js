@@ -6,14 +6,13 @@ exports.createTeam = async (req, res, next) => {
             return res.status(403).json({ message: "Only admins can create teams" });
         }
 
-        const { name, ageGroup, competitionCategory, league, season, isActive } = req.body;
+        const { name, ageGroup, competitionCategory, league, isActive } = req.body;
 
         const missing = [];
         if (!name) missing.push("name");
         if (!ageGroup) missing.push("ageGroup");
         if (!competitionCategory) missing.push("competitionCategory");
         if (!league) missing.push("league");
-        if (!season) missing.push("season");
 
         if (missing.length) {
             return res.status(400).json({
@@ -28,7 +27,6 @@ exports.createTeam = async (req, res, next) => {
             ageGroup,
             competitionCategory,
             league,
-            season,
             isActive: typeof isActive === "boolean" ? isActive : true,
             createdByUserId: req.userId
         });
@@ -80,7 +78,7 @@ exports.updateTeam = async (req, res, next) => {
         }
 
         const update = {};
-        const fields = ["name", "ageGroup", "competitionCategory", "league", "season", "isActive", "archivedAt"];
+        const fields = ["name", "ageGroup", "competitionCategory", "league", "isActive", "archivedAt"];
         for (const field of fields) {
             if (Object.prototype.hasOwnProperty.call(req.body, field)) {
                 update[field] = req.body[field];
