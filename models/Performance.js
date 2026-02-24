@@ -5,14 +5,40 @@ const performanceSchema = new mongoose.Schema({
     teamId: { type: mongoose.Schema.Types.ObjectId, ref: "Team", required: true },
     playerId: { type: mongoose.Schema.Types.ObjectId, ref: "Player", required: true },
     matchId: { type: mongoose.Schema.Types.ObjectId, ref: "Match", required: true },
-    uploadId: { type: mongoose.Schema.Types.ObjectId, ref: "Upload", default: null },
+    uploadId: { type: mongoose.Schema.Types.ObjectId, ref: "Upload", required: true },
     matchDate: Date,
+    // Core Stats
     minutesPlayed: { type: Number, min: 0, default: 0 },
     goals: { type: Number, min: 0, default: 0 },
     assists: { type: Number, min: 0, default: 0 },
+
+    // Passing (Calculation: passesCompleted / passesAttempted)
     passesCompleted: { type: Number, min: 0, default: 0 },
+    passesAttempted: { type: Number, min: 0, default: 0 },
+    keyPasses: { type: Number, min: 0, default: 0 }, // Passes leading to a shot
+
+    // Defensive (Calculation: tacklesWon / tacklesAttempted)
     tacklesWon: { type: Number, min: 0, default: 0 },
-    rating: { type: Number, min: 0, max: 10 }
+    tacklesAttempted: { type: Number, min: 0, default: 0 },
+    interceptions: { type: Number, min: 0, default: 0 },
+    recoveries: { type: Number, min: 0, default: 0 }, // Winning back loose balls
+
+    // Physicality (Calculation: duelsWon / duelsTotal)
+    duelsWon: { type: Number, min: 0, default: 0 },
+    duelsTotal: { type: Number, min: 0, default: 0 },
+
+    // Attack
+    shotsOnTarget: { type: Number, min: 0, default: 0 },
+    shotsTotal: { type: Number, min: 0, default: 0 },
+    dribblesSuccessful: { type: Number, min: 0, default: 0 },
+
+    // Discipline
+    foulsCommitted: { type: Number, min: 0, default: 0 },
+    yellowCards: { type: Number, min: 0, default: 0 },
+    redCards: { type: Number, min: 0, default: 0 },
+
+    // Final Output
+    rating: { type: Number, min: 0, max: 10, default: 0 }
 }, { timestamps: true });
 
 performanceSchema.index({ academyId: 1, playerId: 1, matchId: 1 }, { unique: true });

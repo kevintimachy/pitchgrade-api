@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const teamSchema = new mongoose.Schema({
     academyId: { type: mongoose.Schema.Types.ObjectId, ref: "Academy", required: true },
+    coachId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     name: { type: String, required: true, trim: true },
     ageGroup: { type: String, required: true, trim: true },
     competitionCategory: { type: String, required: true, enum: ["male", "female"] },

@@ -1,4 +1,35 @@
+const mongoose = require("mongoose");
 const Team = require("../models/Team");
+const User = require("../models/User");
+
+const resolveCoachId = async (coachId) => {
+    if (coachId === undefined) return { coachId: undefined };
+    if (coachId === null || coachId === "") return { coachId: null };
+
+    if (!mongoose.Types.ObjectId.isValid(coachId)) {
+        return {
+            error: {
+                status: 400,
+                message: "Invalid coachId"
+            }
+        };
+    }
+
+    const coach = await User.findOne({ _id: coachId, role: "coach" })
+        .select("_id")
+        .lean();
+
+    if (!coach) {
+        return {
+            error: {
+                status: 400,
+                message: "coachId must belong to a coach user"
+            }
+        };
+    }
+
+    return { coachId: coach._id };
+};
 
 exports.createTeam = async (req, res, next) => {
     try {
@@ -6,7 +37,7 @@ exports.createTeam = async (req, res, next) => {
             return res.status(403).json({ message: "Only admins can create teams" });
         }
 
-        const { name, ageGroup, competitionCategory, league, isActive } = req.body;
+        const { name, ageGroup, competitionCategory, league, isActive, coachId } = req.body;
 
         const missing = [];
         if (!name) missing.push("name");
@@ -21,6 +52,11 @@ exports.createTeam = async (req, res, next) => {
             });
         }
 
+        const { coachId: resolvedCoachId, error } = await resolveCoachId(coachId);
+        if (error) {
+            return res.status(error.status).json({ message: error.message });
+        }
+
         const team = await Team.create({
             academyId: req.academyId,
             name,
@@ -28,7 +64,8 @@ exports.createTeam = async (req, res, next) => {
             competitionCategory,
             league,
             isActive: typeof isActive === "boolean" ? isActive : true,
-            createdByUserId: req.userId
+            createdByUserId: req.userId,
+            ...(resolvedCoachId !== undefined ? { coachId: resolvedCoachId } : {})
         });
 
         return res.status(201).json({
@@ -53,7 +90,6 @@ exports.getTeams = async (req, res, next) => {
         if (req.query.isActive === "false") filters.isActive = false;
         if (req.query.competitionCategory) filters.competitionCategory = req.query.competitionCategory;
         if (req.query.ageGroup) filters.ageGroup = req.query.ageGroup;
-        if (req.query.season) filters.season = req.query.season;
 
         const teams = await Team.find(filters).sort({ createdAt: -1 }).lean();
 
@@ -76,6 +112,9 @@ exports.updateTeam = async (req, res, next) => {
         if (!id) {
             return res.status(400).json({ message: "Team id is required" });
         }
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ message: "Invalid team id" });
+        }
 
         const update = {};
         const fields = ["name", "ageGroup", "competitionCategory", "league", "isActive", "archivedAt"];
@@ -85,6 +124,14 @@ exports.updateTeam = async (req, res, next) => {
             }
         }
 
+        if (Object.prototype.hasOwnProperty.call(req.body, "coachId")) {
+            const { coachId: resolvedCoachId, error } = await resolveCoachId(req.body.coachId);
+            if (error) {
+                return res.status(error.status).json({ message: error.message });
+            }
+            update.coachId = resolvedCoachId;
+        }
+
         if (Object.keys(update).length === 0) {
             return res.status(400).json({ message: "No valid fields to update" });
         }
@@ -92,7 +139,7 @@ exports.updateTeam = async (req, res, next) => {
         const team = await Team.findOneAndUpdate(
             { _id: id, academyId: req.academyId },
             update,
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         ).lean();
 
         if (!team) {

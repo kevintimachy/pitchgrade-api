@@ -26,6 +26,8 @@ app.use("/api/upload", require("./routes/upload.routes"));
 app.use("/api/teams", require("./routes/team.routes"));
 app.use("/api/invites", require("./routes/invite.routes"));
 app.use("/api/users", require("./routes/user.routes"));
+// app.use("/api/matches", require("./routes/match.routes"));
+app.use("/api/performance", require("./routes/performance.routes"));
 
 // Error handler (must be last in Express v5)
 app.use(errorHandler);
