@@ -2,6 +2,10 @@ const Team = require("../models/Team");
 
 exports.createTeam = async (req, res, next) => {
     try {
+        if (req.userRole !== "admin") {
+            return res.status(403).json({ message: "Only admins can create teams" });
+        }
+
         const { name, ageGroup, competitionCategory, league, season, isActive } = req.body;
 
         const missing = [];
@@ -59,6 +63,77 @@ exports.getTeams = async (req, res, next) => {
             count: teams.length,
             teams
         });
+    } catch (err) {
+        return next(err);
+    }
+};
+
+exports.updateTeam = async (req, res, next) => {
+    try {
+        if (req.userRole !== "admin") {
+            return res.status(403).json({ message: "Only admins can update teams" });
+        }
+
+        const { id } = req.params;
+        if (!id) {
+            return res.status(400).json({ message: "Team id is required" });
+        }
+
+        const update = {};
+        const fields = ["name", "ageGroup", "competitionCategory", "league", "season", "isActive", "archivedAt"];
+        for (const field of fields) {
+            if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+                update[field] = req.body[field];
+            }
+        }
+
+        if (Object.keys(update).length === 0) {
+            return res.status(400).json({ message: "No valid fields to update" });
+        }
+
+        const team = await Team.findOneAndUpdate(
+            { _id: id, academyId: req.academyId },
+            update,
+            { new: true, runValidators: true }
+        ).lean();
+
+        if (!team) {
+            return res.status(404).json({ message: "Team not found" });
+        }
+
+        return res.json({ message: "Team updated", team });
+    } catch (err) {
+        if (err?.code === 11000) {
+            return res.status(409).json({
+                message: "A team with this name already exists in this academy"
+            });
+        }
+        return next(err);
+    }
+};
+
+exports.deleteTeam = async (req, res, next) => {
+    try {
+        if (req.userRole !== "admin") {
+            return res.status(403).json({ message: "Only admins can delete teams" });
+        }
+
+        const { id } = req.params;
+        if (!id) {
+            return res.status(400).json({ message: "Team id is required" });
+        }
+
+        const archived = await Team.findOneAndUpdate(
+            { _id: id, academyId: req.academyId, archivedAt: null },
+            { archivedAt: new Date(), isActive: false },
+            { new: true }
+        ).lean();
+
+        if (!archived) {
+            return res.status(404).json({ message: "Team not found or already archived" });
+        }
+
+        return res.json({ message: "Team archived", teamId: archived._id });
     } catch (err) {
         return next(err);
     }
