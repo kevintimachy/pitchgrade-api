@@ -59,7 +59,7 @@ exports.register = async (req, res) => {
     await academy.save();
 
     const token = jwt.sign(
-        { academyId: academy._id, userId: admin._id, role: admin.role },
+        { firstName: admin.firstName, lastName: admin.lastName, academyId: academy._id, userId: admin._id, role: admin.role },
         process.env.JWT_SECRET,
         { expiresIn: "7d" }
     );
@@ -68,7 +68,7 @@ exports.register = async (req, res) => {
         message: "Academy and admin user created",
         token,
         academy: { id: academy._id, name: academy.name, slug: academy.slug },
-        user: { id: admin._id, email: admin.email, role: admin.role }
+        user: { id: admin._id, email: admin.email, role: admin.role, firstName: admin.firstName, lastName: admin.lastName }
     });
 };
 
@@ -90,13 +90,13 @@ exports.login = async (req, res) => {
     await user.save();
 
     const token = jwt.sign(
-        { academyId: user.academyId, userId: user._id, role: user.role },
+        { firstName: user.firstName, lastName: user.lastName, academyId: user.academyId, userId: user._id, role: user.role },
         process.env.JWT_SECRET,
         { expiresIn: "7d" }
     );
 
     res.json({
         token,
-        user: { id: user._id, email: user.email, role: user.role, academyId: user.academyId }
+        user: { id: user._id, email: user.email, role: user.role, academyId: user.academyId, firstName: user.firstName, lastName: user.lastName }
     });
 };

@@ -24,10 +24,8 @@ exports.getUsers = async (req, res, next) => {
     }
 };
 
-exports.updateUser = async (req, res, next) => {
+exports.getUserById = async (req, res, next) => {
     try {
-        const isAdmin = req.userRole === "admin";
-
         const { id } = req.params;
         if (!id) {
             return res.status(400).json({ message: "User id is required" });
@@ -37,22 +35,52 @@ exports.updateUser = async (req, res, next) => {
             return res.status(400).json({ message: "Invalid user id" });
         }
 
-        if (!isAdmin && String(req.userId) !== String(id)) {
+
+        const user = await User.findOne({ _id: id, academyId: req.academyId })
+            .select("-passwordHash")
+            .lean();
+
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        if (String(req.userId) !== String(id) && req.userRole !== "admin") {
+            return res.status(403).json({ message: "Users can only view their own account" });
+        }
+
+        return res.json(user);
+    } catch (err) {
+        return next(err);
+    }
+};
+
+exports.updateUser = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        if (!id) {
+            return res.status(400).json({ message: "User id is required" });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ message: "Invalid user id" });
+        }
+
+        if (String(req.userId) !== String(id)) {
             return res.status(403).json({ message: "Users can only update their own account" });
         }
 
         const existingUser = await User.findOne({ _id: id, academyId: req.academyId })
             .select("role")
             .lean();
+
         if (!existingUser) {
             return res.status(404).json({ message: "User not found" });
         }
 
+        const allowedFields = ["firstName", "lastName", "email", "password"];
         const update = {};
-        const fields = isAdmin
-            ? ["firstName", "lastName", "role", "status", "email", "password"]
-            : ["firstName", "lastName", "email", "password"];
-        for (const field of fields) {
+
+        for (const field of allowedFields) {
             if (Object.prototype.hasOwnProperty.call(req.body, field)) {
                 update[field] = req.body[field];
             }
@@ -77,20 +105,13 @@ exports.updateUser = async (req, res, next) => {
         const user = await User.findOneAndUpdate(
             { _id: id, academyId: req.academyId },
             update,
-            { returnDocument: "after", runValidators: true }
+            { new: true, runValidators: true }
         )
             .select("-passwordHash")
             .lean();
 
         if (!user) {
             return res.status(404).json({ message: "User not found" });
-        }
-
-        if (existingUser.role === "coach" && user.role !== "coach") {
-            await Team.updateMany(
-                { academyId: req.academyId, coachId: user._id },
-                { $set: { coachId: null } }
-            );
         }
 
         return res.json({ message: "User updated", user });

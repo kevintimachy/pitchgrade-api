@@ -5,6 +5,7 @@ const controller = require("../controllers/team.controller");
 
 router.post("/", auth, controller.createTeam);
 router.get("/", auth, controller.getTeams);
+router.get("/:id", auth, controller.getTeamById);
 router.patch("/:id", auth, controller.updateTeam);
 router.delete("/:id", auth, controller.deleteTeam);
 

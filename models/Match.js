@@ -6,8 +6,7 @@ const matchSchema = new mongoose.Schema({
     opponent: { type: String, required: true, trim: true },
     matchDate: { type: Date, required: true },
     competition: { type: String, trim: true },
-    isHome: { type: Boolean, default: true },
-    status: { type: String, enum: ["scheduled", "completed", "cancelled"], default: "completed" },
+    isHome: { type: Boolean, required: true },
     uploadId: { type: mongoose.Schema.Types.ObjectId, ref: "Upload", default: null },
     createdByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }
 }, { timestamps: true });
