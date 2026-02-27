@@ -105,7 +105,7 @@ exports.updateUser = async (req, res, next) => {
         const user = await User.findOneAndUpdate(
             { _id: id, academyId: req.academyId },
             update,
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         )
             .select("-passwordHash")
             .lean();

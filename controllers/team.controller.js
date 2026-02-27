@@ -122,7 +122,7 @@ exports.updateTeam = async (req, res, next) => {
         const team = await Team.findOneAndUpdate(
             { _id: id, academyId: req.academyId },
             update,
-            { new: true, runValidators: true }
+            { returnDocument: 'after', runValidators: true }
         ).lean();
 
         if (!team) {
@@ -154,7 +154,7 @@ exports.deleteTeam = async (req, res, next) => {
         const archived = await Team.findOneAndUpdate(
             { _id: id, academyId: req.academyId, archivedAt: null },
             { archivedAt: new Date(), isActive: false },
-            { new: true }
+            { returnDocument: 'after' }
         ).lean();
 
         if (!archived) {

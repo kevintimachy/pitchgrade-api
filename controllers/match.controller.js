@@ -169,7 +169,7 @@ exports.updateMatch = async (req, res, next) => {
         }
 
         const updatedMatch = await Match.findByIdAndUpdate(matchId, updates, {
-            new: true,
+            returnDocument: 'after',
             runValidators: true
         }).lean();
 
