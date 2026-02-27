@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { parse } = require('csv-parse');
-
+const { safeDeleteFile } = require('../utils/fileCleanup');
 const Upload = require('../models/Upload');
 const Match = require('../models/Match');
 const Player = require('../models/Player');
@@ -25,32 +25,29 @@ function normalizeName(name) {
 }
 
 exports.uploadCSV = async (req, res, next) => {
+    filePath = req.file?.path
+
     try {
         if (!req.file) {
-            if (req.file?.path) fs.unlink(req.file.path, () => { });
             return res.status(400).json({ message: 'No file uploaded' });
         }
 
         const { matchId } = req.body || {};
         if (!matchId) {
-            if (req.file?.path) fs.unlink(req.file.path, () => { });
             return res.status(400).json({ message: 'matchId is required in body' });
         }
 
         const match = await Match.findById(matchId).lean();
         if (!match) {
-            if (req.file?.path) fs.unlink(req.file.path, () => { });
             return res.status(404).json({ message: 'Match not found' });
         }
 
         const team = await Team.findById(match.teamId).lean();
         if (!team) {
-            if (req.file?.path) fs.unlink(req.file.path, () => { });
             return res.status(404).json({ message: 'Team not found for this match' });
         }
 
         if (String(req.academyId) !== String(match.academyId)) {
-            if (req.file?.path) fs.unlink(req.file.path, () => { });
             return res.status(403).json({ message: 'Match does not belong to your academy' });
         }
 
@@ -58,7 +55,6 @@ exports.uploadCSV = async (req, res, next) => {
         const isCoach = team.coachId && String(team.coachId) === String(req.userId);
 
         if (!isAdmin && !isCoach) {
-            if (req.file?.path) fs.unlink(req.file.path, () => { });
             return res.status(403).json({
                 message: 'You are not authorized to upload data for this team'
             });
@@ -189,7 +185,7 @@ exports.uploadCSV = async (req, res, next) => {
                 await Performance.findOneAndUpdate(
                     { academyId, playerId: player._id, matchId: match._id },
                     { $set: stats },
-                    { upsert: true, new: true, setDefaultsOnInsert: true }
+                    { upsert: true, setDefaultsOnInsert: true, returnDocument: 'after' }
                 );
                 success++;
             } catch (err) {
@@ -209,11 +205,12 @@ exports.uploadCSV = async (req, res, next) => {
         if (processingErrors.length) {
             uploadDoc.errorSummary = `${processingErrors.length} row(s) had errors`;
         }
-
         await uploadDoc.save();
 
         return res.json({ upload: uploadDoc, successRows: success, failedRows: failed, errors: processingErrors });
     } catch (err) {
         return next(err);
+    } finally {
+        safeDeleteFile(filePath);
     }
 };
