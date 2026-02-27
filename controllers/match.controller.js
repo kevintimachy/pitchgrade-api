@@ -54,7 +54,6 @@ exports.createMatch = async (req, res, next) => {
             matchDate: new Date(matchDate),
             competition: competition ? competition.trim() : undefined,
             isHome: typeof isHome === "boolean" ? isHome : true,
-            uploadId: null, // Matches are created without video, upload happens after creation
             createdByUserId: req.userId
         });
 

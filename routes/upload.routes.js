@@ -1,13 +1,10 @@
 const express = require("express");
+const router = express.Router();
 const multer = require("multer");
 const auth = require("../middleware/auth");
-
-const router = express.Router();
+const controller = require("../controllers/upload.controller");
 const upload = multer({ dest: "uploads/" });
 
-router.post("/csv", auth, upload.single("file"), async (req, res) => {
-    // TODO: parse CSV → create match, players, performance
-    res.json({ message: "CSV received", file: req.file && req.file.filename ? req.file.filename : null });
-});
+router.post("/csv", auth, upload.single("file"), controller.uploadCSV);
 
 module.exports = router;

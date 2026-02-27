@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { required } = require("zod/mini");
 
 const uploadErrorSchema = new mongoose.Schema({
     rowNumber: Number,
@@ -10,6 +11,7 @@ const uploadSchema = new mongoose.Schema({
     academyId: { type: mongoose.Schema.Types.ObjectId, ref: "Academy", required: true },
     uploadedByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     teamId: { type: mongoose.Schema.Types.ObjectId, ref: "Team", required: true },
+    matchId: { type: mongoose.Schema.Types.ObjectId, ref: "Match", required: true },
     fileName: { type: String, required: true, trim: true },
     originalName: { type: String, required: true, trim: true },
     mimeType: { type: String, trim: true },

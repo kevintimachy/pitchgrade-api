@@ -7,7 +7,6 @@ const matchSchema = new mongoose.Schema({
     matchDate: { type: Date, required: true },
     competition: { type: String, trim: true },
     isHome: { type: Boolean, required: true },
-    uploadId: { type: mongoose.Schema.Types.ObjectId, ref: "Upload", default: null },
     createdByUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }
 }, { timestamps: true });
 

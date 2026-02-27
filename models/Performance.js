@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { en } = require("zod/locales");
 
 const performanceSchema = new mongoose.Schema({
     academyId: { type: mongoose.Schema.Types.ObjectId, ref: "Academy", required: true },
@@ -6,7 +7,9 @@ const performanceSchema = new mongoose.Schema({
     playerId: { type: mongoose.Schema.Types.ObjectId, ref: "Player", required: true },
     matchId: { type: mongoose.Schema.Types.ObjectId, ref: "Match", required: true },
     uploadId: { type: mongoose.Schema.Types.ObjectId, ref: "Upload", required: true },
-    matchDate: Date,
+    position: {
+        type: String, required: true, trim: true, enum: ["GK", "DEF", "MID", "FWD"]
+    },
     // Core Stats
     minutesPlayed: { type: Number, min: 0, default: 0 },
     goals: { type: Number, min: 0, default: 0 },
