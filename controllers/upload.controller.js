@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { parse } = require('csv-parse');
 const { safeDeleteFile } = require('../utils/fileCleanup');
+const { updateRatingsForMatch } = require('../services/ratingService');
 const Upload = require('../models/Upload');
 const Match = require('../models/Match');
 const Player = require('../models/Player');
@@ -206,6 +207,8 @@ exports.uploadCSV = async (req, res, next) => {
             uploadDoc.errorSummary = `${processingErrors.length} row(s) had errors`;
         }
         await uploadDoc.save();
+
+        await updateRatingsForMatch(match._id, academyId);
 
         return res.json({ upload: uploadDoc, successRows: success, failedRows: failed, errors: processingErrors });
     } catch (err) {
