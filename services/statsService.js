@@ -80,7 +80,8 @@ function sumStage() {
  * Options: teamId (ObjectId), dateFilter (range on match.matchDate), recentCount.
  */
 async function getPlayerSummary({ academyObjectId, playerId, teamId, dateFilter, recentCount = 5 }) {
-    const match = { academyId: academyObjectId, playerId };
+    // Appearances with 0 minutes are unrated and excluded from stats.
+    const match = { academyId: academyObjectId, playerId, minutesPlayed: { $gt: 0 } };
     if (teamId) match.teamId = teamId;
 
     const pipeline = [
@@ -178,7 +179,7 @@ async function getPlayerSummary({ academyObjectId, playerId, teamId, dateFilter,
  * Per-player aggregates for one team, sorted by the chosen stat.
  */
 async function getTeamLeaderboard({ academyObjectId, teamId, dateFilter, sortBy, minMatches, limit }) {
-    const pipeline = [{ $match: { academyId: academyObjectId, teamId } }];
+    const pipeline = [{ $match: { academyId: academyObjectId, teamId, minutesPlayed: { $gt: 0 } } }];
 
     if (dateFilter) {
         pipeline.push(...lookupMatchStages(academyObjectId));

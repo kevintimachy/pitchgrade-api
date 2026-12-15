@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const Performance = require("../models/Performance");
 const Team = require("../models/Team");
-const { calculateRating } = require("../services/ratingService");
+const { calculateRating, calculateRatingBreakdown } = require("../services/ratingService");
 const {
     lookupMatchStages,
     enrichStages,
@@ -94,7 +94,7 @@ exports.getPerformanceById = async (req, res, next) => {
             return res.status(404).json({ message: "Performance not found" });
         }
 
-        return res.json(performance);
+        return res.json({ ...performance, ratingBreakdown: calculateRatingBreakdown(performance) });
     } catch (err) {
         return next(err);
     }
@@ -204,7 +204,10 @@ exports.updatePerformance = async (req, res, next) => {
             new mongoose.Types.ObjectId(req.academyId)
         );
 
-        return res.json({ message: "Performance updated", performance: performanceOut });
+        return res.json({
+            message: "Performance updated",
+            performance: { ...performanceOut, ratingBreakdown: calculateRatingBreakdown(performanceOut) }
+        });
     } catch (err) {
         return next(err);
     }

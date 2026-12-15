@@ -40,7 +40,8 @@ const performanceSchema = new mongoose.Schema({
     redCards: { type: Number, min: 0, default: 0 },
 
     // Final Output
-    rating: { type: Number, min: 0, max: 10, default: 0 }
+    // null = did not play (0 minutes); see services/ratingService.js
+    rating: { type: Number, min: 0, max: 10, default: null }
 }, { timestamps: true });
 
 performanceSchema.index({ academyId: 1, playerId: 1, matchId: 1 }, { unique: true });
