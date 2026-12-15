@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const mongoose = require('mongoose');
 const { parse } = require('csv-parse');
 const { safeDeleteFile } = require('../utils/fileCleanup');
 const { updateRatingsForMatch } = require('../services/ratingService');
@@ -26,7 +27,7 @@ function normalizeName(name) {
 }
 
 exports.uploadCSV = async (req, res, next) => {
-    filePath = req.file?.path
+    const filePath = req.file?.path || req.file?.location;
 
     try {
         if (!req.file) {
@@ -37,19 +38,22 @@ exports.uploadCSV = async (req, res, next) => {
         if (!matchId) {
             return res.status(400).json({ message: 'matchId is required in body' });
         }
+        if (!mongoose.Types.ObjectId.isValid(matchId)) {
+            return res.status(400).json({ message: 'Invalid matchId' });
+        }
 
         const match = await Match.findById(matchId).lean();
         if (!match) {
             return res.status(404).json({ message: 'Match not found' });
         }
 
+        if (String(req.academyId) !== String(match.academyId)) {
+            return res.status(403).json({ message: 'Match does not belong to your academy' });
+        }
+
         const team = await Team.findById(match.teamId).lean();
         if (!team) {
             return res.status(404).json({ message: 'Team not found for this match' });
-        }
-
-        if (String(req.academyId) !== String(match.academyId)) {
-            return res.status(403).json({ message: 'Match does not belong to your academy' });
         }
 
         const isAdmin = req.userRole === 'admin';
@@ -61,27 +65,24 @@ exports.uploadCSV = async (req, res, next) => {
             });
         }
 
-        teamId = team._id;
-        academyId = req.academyId;
-
+        const teamId = team._id;
+        const academyId = req.academyId;
 
         // create Upload record
         const uploadDoc = await Upload.create({
             academyId,
             uploadedByUserId: req.userId,
-            userId: req.userId,
             teamId,
             matchId,
             fileName: req.file.filename || path.basename(req.file.path || req.file.originalname),
             originalName: req.file.originalname || req.file.originalName || 'upload.csv',
             mimeType: req.file.mimetype,
             sizeBytes: req.file.size,
-            storagePath: req.file.path || req.file.location || '',
+            storagePath: filePath || '',
             status: 'processing',
             startedAt: new Date()
         });
 
-        const filePath = req.file.path || req.file.location;
         if (!filePath) {
             uploadDoc.status = 'failed';
             uploadDoc.completedAt = new Date();
@@ -186,7 +187,7 @@ exports.uploadCSV = async (req, res, next) => {
                 await Performance.findOneAndUpdate(
                     { academyId, playerId: player._id, matchId: match._id },
                     { $set: stats },
-                    { upsert: true, setDefaultsOnInsert: true, returnDocument: 'after' }
+                    { upsert: true, setDefaultsOnInsert: true, runValidators: true, returnDocument: 'after' }
                 );
                 success++;
             } catch (err) {
@@ -200,8 +201,7 @@ exports.uploadCSV = async (req, res, next) => {
         uploadDoc.failedRows = failed;
         uploadDoc.processingErrors = processingErrors;
         uploadDoc.completedAt = new Date();
-        uploadDoc.status = failed > 0 ? 'processed' : 'processed';
-        if (failed === total && total > 0) uploadDoc.status = 'failed';
+        uploadDoc.status = (total > 0 && failed === total) ? 'failed' : 'processed';
 
         if (processingErrors.length) {
             uploadDoc.errorSummary = `${processingErrors.length} row(s) had errors`;
