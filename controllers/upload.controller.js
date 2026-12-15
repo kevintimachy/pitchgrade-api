@@ -9,6 +9,7 @@ const Match = require('../models/Match');
 const Player = require('../models/Player');
 const Performance = require('../models/Performance');
 const Team = require('../models/Team');
+const { parsePaging, parseObjectIdParam } = require('../utils/queryParams');
 
 // Expected CSV header fields (in order)
 const CSV_FIELDS = [
@@ -215,5 +216,126 @@ exports.uploadCSV = async (req, res, next) => {
         return next(err);
     } finally {
         safeDeleteFile(filePath);
+    }
+};
+
+// ---------- Upload history ----------
+
+const UPLOAD_STATUSES = ['received', 'processing', 'processed', 'failed'];
+
+// Turns populated refs into { matchId, match, teamId, team, uploadedByUserId, uploadedBy }
+// so IDs keep their original shape and display info sits alongside them.
+function shapeUpload(u) {
+    const { matchId, teamId, uploadedByUserId, storagePath, ...rest } = u;
+    const idOf = (ref) => (ref && ref._id ? ref._id : ref);
+    const isPopulated = (ref) => ref && typeof ref === 'object' && ref._id;
+    return {
+        ...rest,
+        matchId: idOf(matchId),
+        match: isPopulated(matchId) ? matchId : null,
+        teamId: idOf(teamId),
+        team: isPopulated(teamId) ? teamId : null,
+        uploadedByUserId: idOf(uploadedByUserId),
+        uploadedBy: isPopulated(uploadedByUserId) ? uploadedByUserId : null
+    };
+}
+
+function populateUpload(query) {
+    return query
+        .populate('matchId', 'opponent matchDate isHome')
+        .populate('teamId', 'name ageGroup')
+        .populate('uploadedByUserId', 'firstName lastName email');
+}
+
+// Admins see every upload in the academy; coaches only see uploads for teams they coach.
+async function coachTeamIds(req) {
+    return Team.find({ academyId: req.academyId, coachId: req.userId }).distinct('_id');
+}
+
+exports.getUploads = async (req, res, next) => {
+    try {
+        const isAdmin = req.userRole === 'admin';
+        const isCoach = req.userRole === 'coach';
+        if (!isAdmin && !isCoach) {
+            return res.status(403).json({ message: 'Only admins and coaches can view uploads' });
+        }
+
+        const filters = { academyId: req.academyId };
+
+        for (const key of ['teamId', 'matchId']) {
+            const { id, error } = parseObjectIdParam(req.query[key], key);
+            if (error) return res.status(400).json({ message: error });
+            if (id) filters[key] = id;
+        }
+
+        if (req.query.status) {
+            if (!UPLOAD_STATUSES.includes(req.query.status)) {
+                return res.status(400).json({ message: `status must be one of ${UPLOAD_STATUSES.join(', ')}` });
+            }
+            filters.status = req.query.status;
+        }
+
+        if (isCoach) {
+            const teamIds = await coachTeamIds(req);
+            if (filters.teamId) {
+                if (!teamIds.some(t => String(t) === String(filters.teamId))) {
+                    return res.status(403).json({ message: 'Coach can only view uploads for their own teams' });
+                }
+            } else {
+                filters.teamId = { $in: teamIds };
+            }
+        }
+
+        const paging = parsePaging(req.query);
+        if (paging.error) return res.status(400).json({ message: paging.error });
+
+        const [total, uploads] = await Promise.all([
+            Upload.countDocuments(filters),
+            populateUpload(
+                Upload.find(filters)
+                    .select('-processingErrors')
+                    .sort({ createdAt: -1, _id: -1 })
+                    .skip(paging.offset)
+                    .limit(paging.limit)
+            ).lean()
+        ]);
+
+        return res.json({ total, count: uploads.length, uploads: uploads.map(shapeUpload) });
+    } catch (err) {
+        return next(err);
+    }
+};
+
+exports.getUploadById = async (req, res, next) => {
+    try {
+        const isAdmin = req.userRole === 'admin';
+        const isCoach = req.userRole === 'coach';
+        if (!isAdmin && !isCoach) {
+            return res.status(403).json({ message: 'Only admins and coaches can view uploads' });
+        }
+
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ message: 'Invalid upload id' });
+        }
+
+        const upload = await populateUpload(
+            Upload.findOne({ _id: id, academyId: req.academyId })
+        ).lean();
+        if (!upload) {
+            return res.status(404).json({ message: 'Upload not found' });
+        }
+
+        if (isCoach) {
+            const teamIds = await coachTeamIds(req);
+            const uploadTeamId = upload.teamId && upload.teamId._id ? upload.teamId._id : upload.teamId;
+            if (!teamIds.some(t => String(t) === String(uploadTeamId))) {
+                return res.status(403).json({ message: 'Coach can only view uploads for their own teams' });
+            }
+        }
+
+        return res.json(shapeUpload(upload));
+    } catch (err) {
+        return next(err);
     }
 };
