@@ -113,7 +113,7 @@ exports.redeemInvite = async (req, res, next) => {
         await invite.save();
 
         const token = jwt.sign(
-            { academyId: user.academyId, userId: user._id, role: user.role },
+            { firstName: user.firstName, lastName: user.lastName, academyId: user.academyId, userId: user._id, role: user.role },
             process.env.JWT_SECRET,
             { expiresIn: "7d" }
         );
@@ -121,7 +121,7 @@ exports.redeemInvite = async (req, res, next) => {
         return res.status(201).json({
             message: "Invite redeemed",
             token,
-            user: { id: user._id, email: user.email, role: user.role, academyId: user.academyId }
+            user: { id: user._id, email: user.email, role: user.role, academyId: user.academyId, firstName: user.firstName, lastName: user.lastName }
         });
     } catch (err) {
         return next(err);
