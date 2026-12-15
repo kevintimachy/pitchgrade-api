@@ -74,6 +74,17 @@ function calculateRating(perf) {
         rating += p90(interceptions) * 0.3;
         rating += p90(recoveries) * 0.15;
         rating += (passAcc - 0.85) * 2.0;
+
+    } else if (pos === 'GK') {
+        // No saves / goals-conceded fields exist yet, so keepers are rated on
+        // distribution, sweeping/claims (recoveries + interceptions) and 1v1/aerial duels.
+        const passAcc = getRate(passesCompleted, passesAttempted, 0.75);
+        const duelAcc = getRate(duelsWon, duelsTotal, 0.6);
+
+        rating += (passAcc - 0.75) * 3.0;
+        rating += (duelAcc - 0.6) * 2.0;
+        rating += p90(recoveries) * 0.15;
+        rating += p90(interceptions) * 0.3;
     }
 
     // 5. Discipline penalties
