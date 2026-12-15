@@ -2,38 +2,14 @@ const mongoose = require("mongoose");
 const Performance = require("../models/Performance");
 const Team = require("../models/Team");
 const { calculateRating } = require("../services/ratingService");
+const {
+    lookupMatchStages,
+    enrichStages,
+    findEnrichedPerformance
+} = require("../services/statsService");
+const { buildDateRange, parsePaging, parseObjectIdParam } = require("../utils/queryParams");
 
-const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function parseDateParam(rawValue) {
-    if (rawValue === undefined || rawValue === null) return null;
-    const value = String(rawValue).trim();
-    if (!value) return null;
-
-    if (DATE_ONLY_RE.test(value)) {
-        const [year, month, day] = value.split("-").map(Number);
-        const date = new Date(Date.UTC(year, month - 1, day));
-        if (Number.isNaN(date.getTime())) return null;
-        return { date, dateOnly: true };
-    }
-
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return null;
-    return { date, dateOnly: false };
-}
-
-function startOfNextDayUTC(dateAtStartOfDayUtc) {
-    return new Date(dateAtStartOfDayUtc.getTime() + 24 * 60 * 60 * 1000);
-}
-
-function parseIntParam(rawValue) {
-    if (rawValue === undefined || rawValue === null) return null;
-    const value = String(rawValue).trim();
-    if (!value) return null;
-    if (!/^\d+$/.test(value)) return null;
-    const parsed = Number(value);
-    return Number.isSafeInteger(parsed) ? parsed : null;
-}
+const READ_ROLES = ["admin", "coach", "staff"];
 
 function toNonNegativeNumber(value) {
     const n = typeof value === "number" ? value : Number(value);
@@ -44,7 +20,7 @@ function toNonNegativeNumber(value) {
 
 exports.getPerformance = async (req, res, next) => {
     try {
-        if (req.userRole !== "admin" && req.userRole !== "coach" && req.userRole !== "staff") {
+        if (!READ_ROLES.includes(req.userRole)) {
             return res.status(403).json({ message: "Only admins, coaches, and staff can view performance" });
         }
 
@@ -54,122 +30,44 @@ exports.getPerformance = async (req, res, next) => {
         const academyObjectId = new mongoose.Types.ObjectId(req.academyId);
 
         const perfMatch = { academyId: academyObjectId };
-
-        if (req.query.playerId) {
-            const playerId = String(req.query.playerId);
-            if (!mongoose.Types.ObjectId.isValid(playerId)) {
-                return res.status(400).json({ message: "Invalid playerId" });
-            }
-            perfMatch.playerId = new mongoose.Types.ObjectId(playerId);
+        for (const key of ["playerId", "teamId", "matchId"]) {
+            const { id, error } = parseObjectIdParam(req.query[key], key);
+            if (error) return res.status(400).json({ message: error });
+            if (id) perfMatch[key] = id;
         }
 
-        if (req.query.teamId) {
-            const teamId = String(req.query.teamId);
-            if (!mongoose.Types.ObjectId.isValid(teamId)) {
-                return res.status(400).json({ message: "Invalid teamId" });
-            }
-            perfMatch.teamId = new mongoose.Types.ObjectId(teamId);
-        }
+        const { filter: dateFilter, error: dateError } = buildDateRange(req.query.from, req.query.to);
+        if (dateError) return res.status(400).json({ message: dateError });
 
-        if (req.query.matchId) {
-            const matchId = String(req.query.matchId);
-            if (!mongoose.Types.ObjectId.isValid(matchId)) {
-                return res.status(400).json({ message: "Invalid matchId" });
-            }
-            perfMatch.matchId = new mongoose.Types.ObjectId(matchId);
-        }
-
-        const from = parseDateParam(req.query.from);
-        const to = parseDateParam(req.query.to);
-
-        if (req.query.from !== undefined && !from) {
-            return res.status(400).json({ message: "Invalid from" });
-        }
-        if (req.query.to !== undefined && !to) {
-            return res.status(400).json({ message: "Invalid to" });
+        // Paging is opt-in: without limit/offset every match is returned.
+        const pagingEnabled = req.query.limit !== undefined || req.query.offset !== undefined;
+        let paging = null;
+        if (pagingEnabled) {
+            paging = parsePaging(req.query);
+            if (paging.error) return res.status(400).json({ message: paging.error });
         }
 
         const pipeline = [
             { $match: perfMatch },
-            {
-                $lookup: {
-                    from: "matches",
-                    localField: "matchId",
-                    foreignField: "_id",
-                    as: "match"
-                }
-            },
-            { $unwind: "$match" },
-            { $match: { "match.academyId": academyObjectId } }
+            ...lookupMatchStages(academyObjectId)
         ];
+        if (dateFilter) pipeline.push({ $match: { "match.matchDate": dateFilter } });
+        pipeline.push({ $sort: { "match.matchDate": -1, _id: -1 } });
 
-        if (from || to) {
-            const matchDateFilter = {};
-            if (from) {
-                matchDateFilter.$gte = from.dateOnly ? from.date : from.date;
-            }
-            if (to) {
-                if (to.dateOnly) {
-                    matchDateFilter.$lt = startOfNextDayUTC(to.date);
-                } else {
-                    matchDateFilter.$lte = to.date;
+        const pageStages = paging ? [{ $skip: paging.offset }, { $limit: paging.limit }] : [];
+
+        const [out] = await Performance.aggregate([
+            ...pipeline,
+            {
+                $facet: {
+                    performances: [...pageStages, ...enrichStages],
+                    total: [{ $count: "value" }]
                 }
             }
+        ]);
 
-            if (matchDateFilter.$gte && matchDateFilter.$lt && matchDateFilter.$gte >= matchDateFilter.$lt) {
-                return res.status(400).json({ message: "from date must be before to date" });
-            }
-            if (matchDateFilter.$gte && matchDateFilter.$lte && matchDateFilter.$gte > matchDateFilter.$lte) {
-                return res.status(400).json({ message: "from date must be before to date" });
-            }
-
-            pipeline.push({ $match: { "match.matchDate": matchDateFilter } });
-        }
-
-        pipeline.push({ $sort: { "match.matchDate": -1, _id: -1 } });
-        pipeline.push({ $project: { match: 0 } });
-
-        const pagingEnabled = req.query.limit !== undefined || req.query.offset !== undefined;
-
-        let offset = 0;
-        let limit = 50;
-        if (pagingEnabled) {
-            const offsetParsed = parseIntParam(req.query.offset);
-            const limitParsed = parseIntParam(req.query.limit);
-
-            if (req.query.offset !== undefined && offsetParsed === null) {
-                return res.status(400).json({ message: "offset must be a non-negative integer" });
-            }
-            if (req.query.limit !== undefined && limitParsed === null) {
-                return res.status(400).json({ message: "limit must be a positive integer" });
-            }
-
-            offset = offsetParsed === null ? 0 : offsetParsed;
-            limit = limitParsed === null ? 50 : limitParsed;
-
-            if (!Number.isInteger(offset) || offset < 0) {
-                return res.status(400).json({ message: "offset must be a non-negative integer" });
-            }
-            if (!Number.isInteger(limit) || limit <= 0) {
-                return res.status(400).json({ message: "limit must be a positive integer" });
-            }
-            limit = Math.min(limit, 200);
-        }
-
-        const facet = {
-            performances: [],
-            total: [{ $count: "value" }]
-        };
-
-        if (pagingEnabled) {
-            facet.performances.push({ $skip: offset });
-            facet.performances.push({ $limit: limit });
-        }
-
-        const agg = await Performance.aggregate([...pipeline, { $facet: facet }]);
-        const out = agg && agg[0] ? agg[0] : { performances: [], total: [] };
-        const total = out.total && out.total[0] ? out.total[0].value : 0;
-        const performances = out.performances || [];
+        const total = out.total[0] ? out.total[0].value : 0;
+        const performances = out.performances;
 
         return res.json({ total, count: performances.length, performances });
     } catch (err) {
@@ -179,19 +77,19 @@ exports.getPerformance = async (req, res, next) => {
 
 exports.getPerformanceById = async (req, res, next) => {
     try {
-        if (req.userRole !== "admin" && req.userRole !== "coach" && req.userRole !== "staff") {
+        if (!READ_ROLES.includes(req.userRole)) {
             return res.status(403).json({ message: "Only admins, coaches, and staff can view performance" });
         }
 
         const { id } = req.params;
-        if (!id) {
-            return res.status(400).json({ message: "Performance id is required" });
-        }
         if (!mongoose.Types.ObjectId.isValid(id)) {
             return res.status(400).json({ message: "Invalid performance id" });
         }
 
-        const performance = await Performance.findOne({ _id: id, academyId: req.academyId }).lean();
+        const performance = await findEnrichedPerformance(
+            new mongoose.Types.ObjectId(id),
+            new mongoose.Types.ObjectId(req.academyId)
+        );
         if (!performance) {
             return res.status(404).json({ message: "Performance not found" });
         }
@@ -299,13 +197,14 @@ exports.updatePerformance = async (req, res, next) => {
 
         const newRating = calculateRating(updated);
 
-        const updatedWithRating = await Performance.findByIdAndUpdate(
-            updated._id,
-            { $set: { rating: newRating } },
-            { returnDocument: "after", runValidators: true }
-        ).lean();
+        await Performance.updateOne({ _id: updated._id }, { $set: { rating: newRating } });
 
-        return res.json({ message: "Performance updated", performance: updatedWithRating });
+        const performanceOut = await findEnrichedPerformance(
+            updated._id,
+            new mongoose.Types.ObjectId(req.academyId)
+        );
+
+        return res.json({ message: "Performance updated", performance: performanceOut });
     } catch (err) {
         return next(err);
     }

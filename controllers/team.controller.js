@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 const Team = require("../models/Team");
 const User = require("../models/User");
 const { resolveCoachId } = require("../utils/validateCoach");
+const { getTeamLeaderboard, LEADERBOARD_SORTS } = require("../services/statsService");
+const { buildDateRange, parsePaging, parseIntParam } = require("../utils/queryParams");
 
 exports.createTeam = async (req, res, next) => {
     try {
@@ -162,6 +164,59 @@ exports.deleteTeam = async (req, res, next) => {
         }
 
         return res.json({ message: "Team archived", teamId: archived._id });
+    } catch (err) {
+        return next(err);
+    }
+};
+
+
+exports.getTeamLeaderboard = async (req, res, next) => {
+    try {
+        if (!["admin", "coach", "staff"].includes(req.userRole)) {
+            return res.status(403).json({ message: "Only admins, coaches, and staff can view team stats" });
+        }
+
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ message: "Invalid team id" });
+        }
+
+        const sortBy = req.query.sortBy || "averageRating";
+        if (!LEADERBOARD_SORTS[sortBy]) {
+            return res.status(400).json({
+                message: `sortBy must be one of ${Object.keys(LEADERBOARD_SORTS).join(", ")}`
+            });
+        }
+
+        const minMatchesRaw = req.query.minMatches;
+        const minMatches = minMatchesRaw === undefined ? 1 : parseIntParam(minMatchesRaw);
+        if (minMatches === null || minMatches < 1) {
+            return res.status(400).json({ message: "minMatches must be a positive integer" });
+        }
+
+        const paging = parsePaging({ limit: req.query.limit }, { defaultLimit: 10, maxLimit: 100 });
+        if (paging.error) return res.status(400).json({ message: paging.error });
+
+        const { filter: dateFilter, error: dateError } = buildDateRange(req.query.from, req.query.to);
+        if (dateError) return res.status(400).json({ message: dateError });
+
+        const team = await Team.findOne({ _id: id, academyId: req.academyId })
+            .select("name ageGroup")
+            .lean();
+        if (!team) {
+            return res.status(404).json({ message: "Team not found" });
+        }
+
+        const players = await getTeamLeaderboard({
+            academyObjectId: new mongoose.Types.ObjectId(req.academyId),
+            teamId: team._id,
+            dateFilter,
+            sortBy,
+            minMatches,
+            limit: paging.limit
+        });
+
+        return res.json({ team, sortBy, minMatches, count: players.length, players });
     } catch (err) {
         return next(err);
     }
