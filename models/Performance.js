@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const { en } = require("zod/locales");
 
 const performanceSchema = new mongoose.Schema({
     academyId: { type: mongoose.Schema.Types.ObjectId, ref: "Academy", required: true },
@@ -45,8 +44,8 @@ const performanceSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 performanceSchema.index({ academyId: 1, playerId: 1, matchId: 1 }, { unique: true });
-performanceSchema.index({ academyId: 1, teamId: 1, matchDate: -1 });
-performanceSchema.index({ academyId: 1, playerId: 1, matchDate: -1 });
+performanceSchema.index({ academyId: 1, teamId: 1, matchId: 1 });
+performanceSchema.index({ academyId: 1, matchId: 1 });
 performanceSchema.index({ academyId: 1, rating: -1 });
 
 module.exports = mongoose.model("Performance", performanceSchema);
