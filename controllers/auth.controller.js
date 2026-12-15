@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const Academy = require("../models/Academy");
 const User = require("../models/User");
+const Team = require("../models/Team");
 
 const buildSlug = (value) => value
     .toLowerCase()
@@ -98,5 +99,39 @@ exports.login = async (req, res) => {
     res.json({
         token,
         user: { id: user._id, email: user.email, role: user.role, academyId: user.academyId, firstName: user.firstName, lastName: user.lastName }
+    });
+};
+
+exports.me = async (req, res) => {
+    const user = await User.findOne({ _id: req.userId, academyId: req.academyId })
+        .select("-passwordHash")
+        .lean();
+
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if (user.status !== "active") return res.status(403).json({ message: "User is not active" });
+
+    const [academy, coachedTeams] = await Promise.all([
+        Academy.findById(user.academyId).select("name slug status").lean(),
+        user.role === "coach"
+            ? Team.find({ academyId: user.academyId, coachId: user._id, archivedAt: null })
+                .select("name ageGroup competitionCategory league isActive")
+                .sort({ name: 1 })
+                .lean()
+            : []
+    ]);
+
+    res.json({
+        user: {
+            id: user._id,
+            email: user.email,
+            role: user.role,
+            status: user.status,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            academyId: user.academyId,
+            lastLoginAt: user.lastLoginAt
+        },
+        academy: academy ? { id: academy._id, name: academy.name, slug: academy.slug, status: academy.status } : null,
+        coachedTeams
     });
 };
