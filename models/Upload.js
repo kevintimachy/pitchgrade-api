@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const { required } = require("zod/mini");
 
 const uploadErrorSchema = new mongoose.Schema({
     rowNumber: Number,
