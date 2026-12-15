@@ -10,12 +10,35 @@ exports.createMatch = async (req, res, next) => {
             return res.status(400).json({ message: "Invalid teamId" });
         }
 
+        const missing = [];
+        if (typeof opponent !== "string" || !opponent.trim()) missing.push("opponent");
+        if (!matchDate) missing.push("matchDate");
+        if (typeof isHome !== "boolean" && isHome !== undefined) missing.push("isHome (must be boolean)");
+
+        if (missing.length) {
+            return res.status(400).json({
+                message: "Missing required fields",
+                missing
+            });
+        }
+
+        if (Number.isNaN(new Date(matchDate).getTime())) {
+            return res.status(400).json({ message: "Invalid matchDate" });
+        }
+
         const team = await Team.findById(teamId);
         if (!team) {
             return res.status(404).json({ message: "Team not found" });
         }
         if (String(req.academyId) !== String(team.academyId)) {
             return res.status(403).json({ message: "Team does not belong to your academy" });
+        }
+
+        const userIsAdmin = req.userRole === "admin";
+        const userIsCoach = (team.coachId && String(team.coachId) === String(req.userId));
+
+        if (!userIsAdmin && !userIsCoach) {
+            return res.status(403).json({ message: "Must be admin or team coach to create a match" });
         }
 
         const matchExists = await Match.findOne({
@@ -26,25 +49,6 @@ exports.createMatch = async (req, res, next) => {
 
         if (matchExists) {
             return res.status(409).json({ message: "A match with the same team, opponent and date already exists" });
-        }
-
-        const userIsAdmin = req.userRole === "admin";
-        const userIsCoach = (team.coachId && String(team.coachId) === String(req.userId));
-
-        if (!userIsAdmin && !userIsCoach) {
-            return res.status(403).json({ message: "Must be admin or team coach to create a match" });
-        }
-
-        const missing = [];
-        if (!opponent) missing.push("opponent");
-        if (!matchDate) missing.push("matchDate");
-        if (typeof isHome !== "boolean" && isHome !== undefined) missing.push("isHome (must be boolean)");
-
-        if (missing.length) {
-            return res.status(400).json({
-                message: "Missing required fields",
-                missing
-            });
         }
 
         const match = await Match.create({
@@ -149,6 +153,9 @@ exports.updateMatch = async (req, res, next) => {
         }
 
         const team = await Team.findById(match.teamId).lean();
+        if (!team) {
+            return res.status(404).json({ message: "Team not found for this match" });
+        }
         const userIsAdmin = req.userRole === "admin";
         const userIsCoach = team.coachId && String(team.coachId) === String(req.userId);
 
